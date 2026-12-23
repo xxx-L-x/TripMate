@@ -121,18 +121,16 @@ class TripFormTests(unittest.TestCase):
             self.assertTrue(model_form(form)["预算范围"].startswith(prefix))
 
     @patch("meituan_agent.setting", return_value="test")
-    @patch("meituan_agent.travel_command", return_value=["mttravel"])
-    @patch("meituan_agent.subprocess.run")
-    def test_round_trip_modes(self, run, command, token):
+    @patch("meituan_agent.requests.post")
+    def test_round_trip_modes(self, post, token):
         from meituan_agent import MeituanTravelAgent
         from budget_agent import budget_scope
-        run.return_value.returncode = 0
-        run.return_value.stdout = "ok"
+        post.return_value.json.return_value = {"result": "SUCCESS", "data": "ok"}
         form = dict(origin="上海", destination="杭州", start_date="2027-01-30", days=3, people=2)
         for mode, expected in [("机票", "航班"), ("高铁/火车", "车次"), ("自驾", "仅查酒店")]:
             form["round_trip_mode"] = mode
             MeituanTravelAgent().search(form)
-            query = run.call_args.args[0][-1]
+            query = post.call_args.kwargs["json"]["query"]
             self.assertIn(expected, query)
             if mode != "自驾":
                 self.assertIn("2027-01-30 上海→杭州", query)

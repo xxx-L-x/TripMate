@@ -176,10 +176,12 @@ class Amap:
 
 def amap_key():
     env_file = Path(__file__).resolve().with_name(".env")
-    key = os.getenv("AMAP_KEY", "").strip()
+    # 兼容 AMAP_API_KEY（旧版）和 AMAP_KEY（队友迭代版）两种变量名
+    key = os.getenv("AMAP_KEY", "").strip() or os.getenv("AMAP_API_KEY", "").strip()
     if not key:
         config = dotenv_values(env_file, encoding="utf-8-sig")
-        key = (config.get("AMAP_KEY") or "").strip() or windows_user_value("AMAP_KEY")
+        key = ((config.get("AMAP_KEY") or config.get("AMAP_API_KEY") or "").strip()
+               or windows_user_value("AMAP_KEY") or windows_user_value("AMAP_API_KEY"))
     return key
 
 

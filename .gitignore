@@ -1,12 +1,3 @@
 .env
-.env.*
-!.env.example
-.venv/
 __pycache__/
-*.py[cod]
-.vscode/
-.streamlit/secrets.toml
-.uv-cache/
-.pytest_cache/
-*.pem
-*.key
+*.pyc

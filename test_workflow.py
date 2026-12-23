@@ -27,15 +27,25 @@ class WorkflowEvaluationTests(unittest.TestCase):
         self.assertFalse(result["checks"]["包含交通建议"])
 
 
+@patch("review_agent.load_dotenv")
 class KeyConfigTests(unittest.TestCase):
-    @patch.dict("os.environ", {"Qianwen_API_KEY": " ", "DASHSCOPE_API_KEY": "legacy"})
-    def test_legacy_key(self):
-        from review_agent import QwenAgent
-        self.assertEqual(QwenAgent().key, "legacy")
+    @patch.dict("os.environ", {"DASHSCOPE_API_KEY": "mock-qwen"})
+    def test_review_key(self, _dotenv):
+        from review_agent import ReviewAgent
+        client = ReviewAgent()
+        self.assertEqual(client.key, "mock-qwen")
+        self.assertEqual(client.base_url, "https://dashscope.aliyuncs.com/compatible-mode/v1")
+
+    @patch.dict("os.environ", {"DASHSCOPE_API_KEY": " ", "Qianwen_API_KEY": "fallback", "QWEN_MODEL": ""})
+    def test_qwen_fallback(self, _dotenv):
+        from review_agent import ReviewAgent
+        self.assertEqual(ReviewAgent().key, "fallback")
+        self.assertEqual(ReviewAgent().model, "qwen-plus")
 
 
+@patch("review_agent.load_dotenv")
 @patch("requests.post")
-@patch.dict("os.environ", {"Qianwen_API_KEY": "mock-qwen", "DASHSCOPE_API_KEY": "legacy",
+@patch.dict("os.environ", {"DASHSCOPE_API_KEY": "mock-qwen",
                            "DEEPSEEK_API_KEY": "mock-deepseek"})
 class CollaborationTests(unittest.TestCase):
     form = dict(destination="大理", days=3, budget=2000, people=2, preference="", special="不爬山")
@@ -49,7 +59,7 @@ class CollaborationTests(unittest.TestCase):
         response.json.return_value = {"choices": [{"message": {"content": content}}]}
         return response
 
-    def test_pass_first_time(self, post):
+    def test_pass_first_time(self, post, _dotenv):
         post.side_effect = map(self.reply, [self.needs, "初稿", {"issues": []}])
         result = run_trip_workflow(self.form)
         self.assertEqual(result["final"], "初稿")
@@ -57,28 +67,28 @@ class CollaborationTests(unittest.TestCase):
         keys = [c.kwargs["headers"]["Authorization"] for c in post.call_args_list]
         self.assertEqual(keys, ["Bearer mock-qwen", "Bearer mock-deepseek", "Bearer mock-qwen"])
 
-    def test_wrapped_json(self, post):
+    def test_wrapped_json(self, post, _dotenv):
         needs = "```json\n" + json.dumps(self.needs) + "\n```"
         review = [{"type": "text", "text": '{"issues":[]}'}]
         post.side_effect = map(self.reply, [needs, "初稿", review])
         self.assertEqual(run_trip_workflow(self.form)["final"], "初稿")
 
-    def test_empty_retry(self, post):
+    def test_empty_retry(self, post, _dotenv):
         post.side_effect = map(self.reply, [None, self.needs, "初稿", {"issues": []}])
         self.assertEqual(run_trip_workflow(self.form)["final"], "初稿")
 
-    def test_bad_json_retry_limit(self, post):
+    def test_bad_json_retry_limit(self, post, _dotenv):
         post.side_effect = map(self.reply, [self.needs, "初稿", "{", "{"])
         with self.assertRaisesRegex(RuntimeError, "行程审查.*JSON 语法错误"):
             run_trip_workflow(self.form)
         self.assertEqual(post.call_count, 4)
 
-    def test_missing_choice(self, post):
+    def test_missing_choice(self, post, _dotenv):
         post.return_value.json.return_value = {"choices": []}
         with self.assertRaisesRegex(RuntimeError, "需求分析.*choices"):
             run_trip_workflow(self.form)
 
-    def test_revision(self, post):
+    def test_revision(self, post, _dotenv):
         post.side_effect = map(self.reply, [self.needs, "旧版", {"issues": ["取消登山"]},
                                             "新版", {"issues": []}])
         result = run_trip_workflow(self.form)
@@ -88,7 +98,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertIn("取消登山", prompt)
         self.assertIn("旧版", prompt)
 
-    def test_limit(self, post):
+    def test_limit(self, post, _dotenv):
         issue = {"issues": ["待解决"]}
         post.side_effect = map(self.reply, [self.needs, "A", issue, "B", issue, "C", issue])
         result = run_trip_workflow(self.form)
@@ -96,7 +106,7 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(result["reviews"][-1], ["待解决"])
         self.assertEqual(post.call_count, 7)
 
-    def test_invalid_review(self, post):
+    def test_invalid_review(self, post, _dotenv):
         post.side_effect = map(self.reply, [self.needs, "初稿", {}])
         with self.assertRaisesRegex(RuntimeError, "issues"):
             run_trip_workflow(self.form)

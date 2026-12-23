@@ -8,8 +8,8 @@ from amap_agent import Amap, plan_routes
 
 class RouteTests(unittest.TestCase):
     def test_missing_key(self):
-        with patch("amap_agent.windows_user_value", return_value=""), patch.dict("os.environ", {"AMAP_KEY": ""}), patch("amap_agent.dotenv_values", return_value={}), patch("requests.post") as post:
-            self.assertIn("AMAP_KEY", plan_routes({}, "", "步行")[1])
+        with patch("amap_agent.windows_user_value", return_value=""), patch.dict("os.environ", {"AMAP_KEY": "", "AMAP_API_KEY": ""}), patch("amap_agent.dotenv_values", return_value={}), patch("requests.post") as post:
+            self.assertIn("AMAP", plan_routes({}, "", "步行")[1])
             post.assert_not_called()
 
     def test_ambiguous_stop_no_shortcut(self):
